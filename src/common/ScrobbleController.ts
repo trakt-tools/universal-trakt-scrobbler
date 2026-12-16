@@ -3,6 +3,7 @@ import { TraktScrobble } from '@apis/TraktScrobble';
 import { TraktSearch } from '@apis/TraktSearch';
 import { Cache } from '@common/Cache';
 import { ItemCorrectedData, StorageOptionsChangeData } from '@common/Events';
+import { RequestError } from '@common/RequestError';
 import { getScrobbleParser, ScrobbleParser } from '@common/ScrobbleParser';
 import { Shared } from '@common/Shared';
 import { createTraktScrobbleItem } from '@models/TraktItem';
@@ -57,10 +58,10 @@ export class ScrobbleController {
 		}
 	}
 
-	async startScrobble(): Promise<void> {
+	async startScrobble(): Promise<boolean> {
 		const item = this.parser.getItem();
 		if (!item) {
-			return;
+			return false;
 		}
 		this.reachedScrobbleThreshold = false;
 		this.progress = 0.0;
@@ -72,16 +73,21 @@ export class ScrobbleController {
 			try {
 				item.trakt = await TraktSearch.find(item, caches, correction);
 			} catch (err) {
-				item.trakt = null;
+				// A missing item is unlikely to resolve on its own, while a transient request or
+				// storage error should be retried on the next playback tick.
+				if (err instanceof RequestError && err.status === 404) {
+					item.trakt = null;
+				}
 				throw err;
 			}
 			await Cache.set(caches);
 		}
 		if (!item.trakt) {
-			return;
+			return false;
 		}
 		item.trakt.progress = item.progress;
 		await TraktScrobble.start(item);
+		return true;
 	}
 
 	async pauseScrobble(): Promise<void> {
