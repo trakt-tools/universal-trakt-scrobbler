@@ -28,6 +28,8 @@ export const getScrobbleEvents = (id: string): ScrobbleEvents => {
 };
 
 export class ScrobbleEvents {
+	private static readonly ACTION_RETRY_INTERVAL = 5 * 1e3;
+
 	readonly api: ServiceApi;
 	readonly parser: ScrobbleParser;
 	readonly controller: ScrobbleController;
@@ -37,6 +39,7 @@ export class ScrobbleEvents {
 	protected playbackStarted = false;
 	protected isPaused = true;
 	protected progress = 0.0;
+	private lastActionErrorAt = 0;
 	private hasAddedListeners = false;
 
 	constructor(controller: ScrobbleController, options: Partial<ScrobbleEventsOptions> = {}) {
@@ -92,42 +95,56 @@ export class ScrobbleEvents {
 	}
 
 	protected async checkForChanges(): Promise<void> {
-		const newUrl = this.getLocation();
-		if (this.url !== newUrl) {
-			await this.onUrlChange(this.url, newUrl);
-			this.url = newUrl;
-		}
-
-		const playback = await this.parser.parsePlayback();
-		if (playback) {
-			const newProgress = playback.progress;
-			if (this.progress !== newProgress) {
-				await this.controller.updateProgress(newProgress);
-				this.progress = newProgress;
+		try {
+			const newUrl = this.getLocation();
+			if (this.url !== newUrl) {
+				await this.onUrlChange(this.url, newUrl);
+				this.url = newUrl;
 			}
 
-			try {
-				if (playback.isPaused && !this.isPaused) {
-					await this.controller.pauseScrobble();
-				} else if (!playback.isPaused && this.isPaused) {
-					await this.controller.startScrobble();
+			const playback = await this.parser.parsePlayback();
+			if (playback) {
+				const newProgress = playback.progress;
+				if (this.progress !== newProgress) {
+					await this.controller.updateProgress(newProgress);
+					this.progress = newProgress;
 				}
-			} catch (_err) {
-				// Do nothing
-			}
-			this.playbackStarted = true;
-			this.isPaused = playback.isPaused;
-		} else if (this.playbackStarted) {
-			await this.controller.stopScrobble();
-			this.playbackStarted = false;
-			this.isPaused = true;
-			this.progress = 0.0;
-		}
 
-		this.changeListenerId = window.setTimeout(
-			() => void this.checkForChanges(),
-			this.options.checkFrequency * 1e3
-		);
+				const now = Date.now();
+				const canRetry = now - this.lastActionErrorAt >= ScrobbleEvents.ACTION_RETRY_INTERVAL;
+				try {
+					if (playback.isPaused && !this.isPaused) {
+						await this.controller.pauseScrobble();
+						this.isPaused = true;
+						this.lastActionErrorAt = 0;
+					} else if (!playback.isPaused && this.isPaused && canRetry) {
+						const hasStarted = await this.controller.startScrobble();
+						if (hasStarted) {
+							this.isPaused = false;
+							this.lastActionErrorAt = 0;
+						} else {
+							// The item is still being resolved, so try again after the retry delay.
+							this.lastActionErrorAt = now;
+						}
+					}
+				} catch (_err) {
+					// Keep the previous state so the next tick retries the failed transition instead
+					// of treating playback as already started/paused.
+					this.lastActionErrorAt = now;
+				}
+				this.playbackStarted = true;
+			} else if (this.playbackStarted) {
+				await this.controller.stopScrobble();
+				this.playbackStarted = false;
+				this.isPaused = true;
+				this.progress = 0.0;
+			}
+		} finally {
+			this.changeListenerId = window.setTimeout(
+				() => void this.checkForChanges(),
+				this.options.checkFrequency * 1e3
+			);
+		}
 	}
 
 	protected async onUrlChange(oldUrl: string, newUrl: string): Promise<void> {
