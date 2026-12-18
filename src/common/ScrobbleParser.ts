@@ -146,27 +146,47 @@ export abstract class ScrobbleParser {
 			return null;
 		}
 
-		if (
-			this.videoPlayer &&
-			(!document.body.contains(this.videoPlayer) ||
-				!this.videoPlayer.matches(this.options.videoPlayerSelector))
-		) {
-			// Video player has either been removed from the DOM or no longer matches selector
-			this.videoPlayer = null;
-			return null;
-		}
+		this.videoPlayer = this.findVideoPlayer();
 
-		if (!this.videoPlayer) {
-			this.videoPlayer = document.querySelector(this.options.videoPlayerSelector);
-		}
-
-		return this.videoPlayer?.duration
+		return this.videoPlayer
 			? {
 					isPaused: this.videoPlayer.paused,
 					currentTime: this.videoPlayer.currentTime,
 					duration: this.videoPlayer.duration,
 				}
 			: null;
+	}
+
+	/**
+	 * Finds the video element that is actually playing media, mirroring MALSync's player
+	 * detection. A page can render multiple videos (previews, ads, preload elements), so
+	 * checking only the first match can get stuck on an element without a usable duration.
+	 */
+	private findVideoPlayer(): HTMLVideoElement | null {
+		const selector = this.options.videoPlayerSelector;
+		if (!selector) {
+			return null;
+		}
+
+		let shortPlayer: HTMLVideoElement | null = null;
+
+		for (const player of document.querySelectorAll<HTMLVideoElement>(selector)) {
+			const { duration } = player;
+			if (!Number.isFinite(duration) || duration <= 0) {
+				continue;
+			}
+
+			// MALSync ignores clips shorter than a minute, which filters out previews and ads.
+			if (duration > 60) {
+				return player;
+			}
+
+			if (!shortPlayer) {
+				shortPlayer = player;
+			}
+		}
+
+		return shortPlayer;
 	}
 
 	protected async parsePlaybackFromInjectedScript(): Promise<Partial<ScrobblePlayback> | null> {
