@@ -116,6 +116,8 @@ const getWebpackConfig = (env: Environment): webpack.Configuration => {
 			rules: [
 				{
 					test: /apis\.ts$/,
+					// Runs before esbuild-loader, which drops comments like the placeholder below.
+					enforce: 'pre',
 					loader: 'string-replace-loader',
 					options: {
 						search: '// @import-services-apis',
@@ -124,6 +126,7 @@ const getWebpackConfig = (env: Environment): webpack.Configuration => {
 				},
 				{
 					test: /services\.ts$/,
+					enforce: 'pre',
 					loader: 'string-replace-loader',
 					options: {
 						search: '// @import-services',
@@ -155,9 +158,10 @@ const getWebpackConfig = (env: Environment): webpack.Configuration => {
 				{
 					test: /\.(?:t|j)sx?$/,
 					exclude: /(?:node_modules|bower_components)/,
-					loader: 'babel-loader',
+					loader: 'esbuild-loader',
 					options: {
-						envName: env.test ? 'test' : mode,
+						// Same as tsconfig.json. Without it, esbuild-loader targets ES2015 and rewrites async functions.
+						target: 'es2020',
 					},
 				},
 			],
