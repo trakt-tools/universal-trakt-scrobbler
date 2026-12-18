@@ -33,6 +33,7 @@ jobs:
       - name: Build
         run: pnpm run build
       - name: Deploy version
+        id: deploy
         uses: ./.github/actions/deploy-stable
         with:
           trakt-tools-bot-token: '${{ secrets.TRAKT_TOOLS_BOT_TOKEN }}'
@@ -43,6 +44,8 @@ jobs:
           CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
         run: node .github/scripts/upload-chrome-webstore.js ./dist/chrome.zip
       - name: Upload to Firefox store
+        # Run even if the Chrome upload failed, so one store does not block the other.
+        if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
         env:
           FIREFOX_CLIENT_ID: ${{ secrets.FIREFOX_CLIENT_ID }}
           FIREFOX_CLIENT_SECRET: ${{ secrets.FIREFOX_CLIENT_SECRET }}
