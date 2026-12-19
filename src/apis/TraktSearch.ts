@@ -486,8 +486,13 @@ class _TraktSearch extends TraktApi {
 							method: 'GET',
 							cancelKey,
 						});
-					} catch (_absoluteError) {
-						throw error; // Throw original error if absolute fallback also fails
+					} catch (absoluteError) {
+						if (!(absoluteError instanceof RequestError) || absoluteError.status !== 404) {
+							// Propagate transient failures from the fallback instead of reporting
+							// the original 404 as definitive (which would cache a negative lookup).
+							throw absoluteError;
+						}
+						throw error;
 					}
 				} else {
 					throw error;
