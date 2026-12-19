@@ -146,6 +146,16 @@ export abstract class ScrobbleParser {
 			return null;
 		}
 
+		if (
+			this.videoPlayer &&
+			(!document.body.contains(this.videoPlayer) ||
+				!this.videoPlayer.matches(this.options.videoPlayerSelector))
+		) {
+			// Video player has either been removed from the DOM or no longer matches selector
+			this.videoPlayer = null;
+			return null;
+		}
+
 		this.videoPlayer = this.findVideoPlayer();
 
 		return this.videoPlayer
@@ -168,16 +178,42 @@ export abstract class ScrobbleParser {
 			return null;
 		}
 
+		const candidates = Array.from(document.querySelectorAll<HTMLVideoElement>(selector)).filter(
+			(player) => this.hasValidDuration(player)
+		);
+
+		// Keep the current player while it is valid so pausing doesn't switch to a preload.
+		if (this.videoPlayer && this.hasValidDuration(this.videoPlayer)) {
+			if (!this.videoPlayer.paused) {
+				return this.videoPlayer;
+			}
+
+			const playingPlayer = this.pickPreferredPlayer(candidates, false);
+			return playingPlayer ?? this.videoPlayer;
+		}
+
+		return (
+			this.pickPreferredPlayer(candidates, false) ?? this.pickPreferredPlayer(candidates, true)
+		);
+	}
+
+	private hasValidDuration(player: HTMLVideoElement): boolean {
+		return Number.isFinite(player.duration) && player.duration > 0;
+	}
+
+	private pickPreferredPlayer(
+		candidates: HTMLVideoElement[],
+		paused: boolean
+	): HTMLVideoElement | null {
 		let shortPlayer: HTMLVideoElement | null = null;
 
-		for (const player of document.querySelectorAll<HTMLVideoElement>(selector)) {
-			const { duration } = player;
-			if (!Number.isFinite(duration) || duration <= 0) {
+		for (const player of candidates) {
+			if (player.paused !== paused) {
 				continue;
 			}
 
 			// MALSync ignores clips shorter than a minute, which filters out previews and ads.
-			if (duration > 60) {
+			if (player.duration > 60) {
 				return player;
 			}
 
