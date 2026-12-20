@@ -156,17 +156,73 @@ export abstract class ScrobbleParser {
 			return null;
 		}
 
-		if (!this.videoPlayer) {
-			this.videoPlayer = document.querySelector(this.options.videoPlayerSelector);
-		}
+		this.videoPlayer = this.findVideoPlayer();
 
-		return this.videoPlayer?.duration
+		return this.videoPlayer
 			? {
 					isPaused: this.videoPlayer.paused,
 					currentTime: this.videoPlayer.currentTime,
 					duration: this.videoPlayer.duration,
 				}
 			: null;
+	}
+
+	/**
+	 * Finds the video element that is actually playing media, mirroring MALSync's player
+	 * detection. A page can render multiple videos (previews, ads, preload elements), so
+	 * checking only the first match can get stuck on an element without a usable duration.
+	 */
+	private findVideoPlayer(): HTMLVideoElement | null {
+		const selector = this.options.videoPlayerSelector;
+		if (!selector) {
+			return null;
+		}
+
+		const candidates = Array.from(document.querySelectorAll<HTMLVideoElement>(selector)).filter(
+			(player) => this.hasValidDuration(player)
+		);
+
+		// Keep the current player while it is valid so pausing doesn't switch to a preload.
+		if (this.videoPlayer && this.hasValidDuration(this.videoPlayer)) {
+			if (!this.videoPlayer.paused) {
+				return this.videoPlayer;
+			}
+
+			const playingPlayer = this.pickPreferredPlayer(candidates, false);
+			return playingPlayer ?? this.videoPlayer;
+		}
+
+		return (
+			this.pickPreferredPlayer(candidates, false) ?? this.pickPreferredPlayer(candidates, true)
+		);
+	}
+
+	private hasValidDuration(player: HTMLVideoElement): boolean {
+		return Number.isFinite(player.duration) && player.duration > 0;
+	}
+
+	private pickPreferredPlayer(
+		candidates: HTMLVideoElement[],
+		paused: boolean
+	): HTMLVideoElement | null {
+		let shortPlayer: HTMLVideoElement | null = null;
+
+		for (const player of candidates) {
+			if (player.paused !== paused) {
+				continue;
+			}
+
+			// MALSync ignores clips shorter than a minute, which filters out previews and ads.
+			if (player.duration > 60) {
+				return player;
+			}
+
+			if (!shortPlayer) {
+				shortPlayer = player;
+			}
+		}
+
+		return shortPlayer;
 	}
 
 	protected async parsePlaybackFromInjectedScript(): Promise<Partial<ScrobblePlayback> | null> {
