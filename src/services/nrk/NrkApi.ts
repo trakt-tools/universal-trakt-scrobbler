@@ -496,8 +496,6 @@ Shared.functionsToInject[`${NrkService.id}-item-id`] = () => {
 /**
  * Requests the auth session from inside a tv.nrk.no page, the same way the site itself does,
  * so that the request carries the first-party NRK auth cookies.
- *
- * It must not use syntax that Babel transpiles with helpers (async/await, for...of, spread).
  */
 Shared.functionsToInject[`${NrkService.id}-auth`] = () => {
 	return fetch('/_auth/web/session/token/refresh', {

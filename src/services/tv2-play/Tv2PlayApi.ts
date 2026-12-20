@@ -412,8 +412,6 @@ class _Tv2PlayApi extends ServiceApi {
  * When the page has just been opened, the cached token may have expired, and the page only
  * renews it (with its refresh token) after it has loaded, so the function polls for a while
  * until a fresh token shows up, returning the expired one if none does.
- *
- * It must not use syntax that Babel transpiles with helpers (async/await, for...of, spread).
  */
 Shared.functionsToInject[`${Tv2PlayService.id}-session`] = (): Promise<Tv2PlaySession | null> => {
 	const AUDIENCE = 'https://id.tv2.no';
