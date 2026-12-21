@@ -95,6 +95,9 @@ interface Tv2PlaySession {
 	expiresAt?: number;
 }
 
+// History items under these paths are not on Trakt, so they are left out of the history sync
+const EXCLUDED_PATH_PREFIXES = ['/sport/', '/nyheter/'];
+
 class _Tv2PlayApi extends ServiceApi {
 	API_URL: string;
 	PROFILE_URL: string;
@@ -180,10 +183,21 @@ class _Tv2PlayApi extends ServiceApi {
 		const historyItems = JSON.parse(responseText) as Tv2PlayHistoryItem[];
 
 		this.nextHistoryPage += 1;
-		// Check if it has reached the history end
+		// Check if it has reached the history end (before filtering, so that a page with only
+		// excluded items is not mistaken for the end)
 		this.hasReachedHistoryEnd = historyItems.length === 0;
 
-		return historyItems;
+		return historyItems.filter((historyItem) => !this.isExcludedHistoryItem(historyItem));
+	}
+
+	/**
+	 * Sport and news do not exist on Trakt, and would otherwise be converted to a movie and
+	 * matched against an unrelated Trakt movie. The path is the only field in the history
+	 * response that identifies them.
+	 */
+	isExcludedHistoryItem(historyItem: Tv2PlayHistoryItem): boolean {
+		const { path } = historyItem.asset;
+		return EXCLUDED_PATH_PREFIXES.some((prefix) => path.startsWith(prefix));
 	}
 
 	isNewHistoryItem(historyItem: Tv2PlayHistoryItem, lastSync: number, _lastSyncId: string) {
@@ -269,7 +283,7 @@ class _Tv2PlayApi extends ServiceApi {
 		contentResponse?: TV2PlayContentResponse
 	): Promise<ScrobbleItem> {
 		// Check if it's an episode by looking for season info AND show info
-		// Also verify the path contains /serier/ to exclude sports content
+		// (sport is filtered out in loadHistoryItems, but only /serier/ paths hold episodes)
 		const isSeriesPath = historyItem.asset.path.startsWith('/serier/');
 		if (isSeriesPath && historyItem.season && historyItem.season.title && historyItem.show) {
 			const seasonMatch = historyItem.season.title.match(/\d+/);
@@ -309,7 +323,7 @@ class _Tv2PlayApi extends ServiceApi {
 			return new EpisodeItem(values);
 		}
 
-		// Otherwise, treat it as a movie (includes sport content)
+		// Otherwise, treat it as a movie
 		return new MovieItem({
 			serviceId: this.id,
 			id: historyItem.id,
