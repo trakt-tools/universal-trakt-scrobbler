@@ -27,13 +27,13 @@ const deployStable = async () => {
 	const distPath = path.resolve(__dirname, '../../../dist');
 	const files = [
 		{
-			content: fs.readFileSync(path.resolve(distPath, 'chrome.zip')),
-			name: 'chrome.zip',
+			content: fs.readFileSync(path.resolve(distPath, `universal-trakt-scrobbler-chrome-${packageJson.version}.zip`)),
+			name: `universal-trakt-scrobbler-chrome-${packageJson.version}.zip`,
 			type: 'application/zip',
 		},
 		{
-			content: fs.readFileSync(path.resolve(distPath, 'firefox.zip')),
-			name: 'firefox.zip',
+			content: fs.readFileSync(path.resolve(distPath, `universal-trakt-scrobbler-firefox-${packageJson.version}.zip`)),
+			name: `universal-trakt-scrobbler-firefox-${packageJson.version}.zip`,
 			type: 'application/zip',
 		},
 	];
