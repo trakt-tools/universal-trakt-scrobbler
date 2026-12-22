@@ -160,7 +160,7 @@ pnpm install
 pnpm start
 ```
 
-- In your browser's extension page in development mode, load the extension from `src/build/{browser}`
+- In your browser's extension page in development mode, load the extension from `build/{browser}`
 
 - To get the build version for development mode (does not watch files):
 
@@ -168,11 +168,10 @@ pnpm start
 pnpm run build-dev
 ```
 
-- To get the build version for production mode (generates app.zip, ready for deployment):
+- To get the build version for production mode (also generates `dist/chrome.zip` and `dist/firefox.zip`, ready for deployment):
 
 ```bash
 pnpm run build
-pnpm run zip
 ```
 
 #### How to add more streaming services

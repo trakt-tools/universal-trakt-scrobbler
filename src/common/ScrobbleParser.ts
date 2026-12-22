@@ -168,9 +168,12 @@ export abstract class ScrobbleParser {
 	}
 
 	/**
-	 * Finds the video element that is actually playing media, mirroring MALSync's player
-	 * detection. A page can render multiple videos (previews, ads, preload elements), so
-	 * checking only the first match can get stuck on an element without a usable duration.
+	 * Picks the video element to read playback from. A page can render multiple videos (previews,
+	 * ads, preload elements), so the first match is not necessarily the one being watched.
+	 *
+	 * The current element is kept while it has a valid duration, unless it is paused and another
+	 * candidate is playing. Otherwise candidates are ranked, like MALSync's player detection:
+	 * playing > 60 s, playing, paused > 60 s, paused.
 	 */
 	private findVideoPlayer(): HTMLVideoElement | null {
 		const selector = this.options.videoPlayerSelector;
