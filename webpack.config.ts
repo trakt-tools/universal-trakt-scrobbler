@@ -354,9 +354,11 @@ const runFinalSteps = async (env: Environment) => {
 			}
 
 			const archive = archiver('zip', { zlib: { level: 9 } });
+			// New naming pattern: universal-trakt-scrobbler-<browser>-<version>
+			const fileName = `universal-trakt-scrobbler-${browser}-${packageJson.version}.zip`;
 			await new Promise((resolve, reject) => {
 				archive
-					.pipe(fs.createWriteStream(path.resolve(distPath, `${browser}.zip`)))
+					.pipe(fs.createWriteStream(path.resolve(distPath, fileName)))
 					.on('finish', () => resolve(null))
 					.on('error', (err) => reject(err));
 				archive.directory(path.resolve(BASE_PATH, `./build/${browser}`), false);
