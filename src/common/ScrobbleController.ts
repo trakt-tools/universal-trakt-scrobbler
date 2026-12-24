@@ -3,6 +3,7 @@ import { TraktScrobble } from '@apis/TraktScrobble';
 import { TraktSearch } from '@apis/TraktSearch';
 import { Cache } from '@common/Cache';
 import { ItemCorrectedData, StorageOptionsChangeData } from '@common/Events';
+import { RequestError } from '@common/RequestError';
 import { getScrobbleParser, ScrobbleParser } from '@common/ScrobbleParser';
 import { Shared } from '@common/Shared';
 import { createTraktScrobbleItem } from '@models/TraktItem';
@@ -57,10 +58,10 @@ export class ScrobbleController {
 		}
 	}
 
-	async startScrobble(): Promise<void> {
+	async startScrobble(): Promise<boolean> {
 		const item = this.parser.getItem();
 		if (!item) {
-			return;
+			return false;
 		}
 		this.reachedScrobbleThreshold = false;
 		this.progress = 0.0;
@@ -72,16 +73,29 @@ export class ScrobbleController {
 			try {
 				item.trakt = await TraktSearch.find(item, caches, correction);
 			} catch (err) {
-				item.trakt = null;
+				// A missing item is unlikely to resolve on its own, while a transient request or
+				// storage error should be retried on the next playback tick.
+				if (err instanceof RequestError && err.status === 404) {
+					item.trakt = null;
+				}
 				throw err;
 			}
 			await Cache.set(caches);
 		}
 		if (!item.trakt) {
-			return;
+			return false;
 		}
 		item.trakt.progress = item.progress;
 		await TraktScrobble.start(item);
+		return true;
+	}
+
+	async retryScrobblePersistence(paused: boolean): Promise<void> {
+		const item = this.parser.getItem();
+		if (!item?.trakt) {
+			return;
+		}
+		await TraktScrobble.retryPersistence(item, paused);
 	}
 
 	async pauseScrobble(): Promise<void> {
@@ -94,13 +108,15 @@ export class ScrobbleController {
 
 	async stopScrobble(): Promise<void> {
 		const item = this.parser.getItem();
-		if (!item?.trakt) {
-			return;
+		try {
+			if (item?.trakt) {
+				await TraktScrobble.stop(item);
+			}
+		} finally {
+			this.parser.clearItem();
+			this.reachedScrobbleThreshold = false;
+			this.progress = 0.0;
 		}
-		await TraktScrobble.stop(item);
-		this.parser.clearItem();
-		this.reachedScrobbleThreshold = false;
-		this.progress = 0.0;
 	}
 
 	async updateProgress(progress: number): Promise<void> {
@@ -117,7 +133,7 @@ export class ScrobbleController {
 			// Update the stored progress after reaching the scrobble threshold to make sure that the item is scrobbled on tab close.
 			this.reachedScrobbleThreshold = true;
 			const { scrobblingDetails } = await Shared.storage.get('scrobblingDetails');
-			if (scrobblingDetails) {
+			if (scrobblingDetails?.tabId === Shared.tabId) {
 				scrobblingDetails.item = item.save();
 				await Shared.storage.set({ scrobblingDetails }, false);
 				await Shared.events.dispatch('SCROBBLE_PROGRESS', null, scrobblingDetails);
@@ -130,7 +146,7 @@ export class ScrobbleController {
 			// Update the scrobbling item once the progress reaches 1% and then every time it increases by 10%
 			this.progress = item.progress;
 			const { scrobblingDetails } = await Shared.storage.get('scrobblingDetails');
-			if (scrobblingDetails) {
+			if (scrobblingDetails?.tabId === Shared.tabId) {
 				scrobblingDetails.item = item.save();
 				await Shared.storage.set({ scrobblingDetails }, false);
 				await Shared.events.dispatch('SCROBBLE_PROGRESS', null, scrobblingDetails);
@@ -142,13 +158,25 @@ export class ScrobbleController {
 		if (!data.newItem.trakt) {
 			return;
 		}
+		// Keep the parser item across the correction, otherwise startScrobble() cannot find it.
 		const item = this.parser.getItem();
 		if (!item) {
 			return;
 		}
-		await this.updateProgress(0.0);
-		await this.stopScrobble();
+		if (item.trakt) {
+			try {
+				await TraktScrobble.stop(item);
+			} catch (err) {
+				Shared.errors.log(
+					'Failed to stop the previous scrobble while correcting the item.',
+					err instanceof Error ? err : new Error(String(err))
+				);
+			}
+		}
 		item.trakt = createTraktScrobbleItem(data.newItem.trakt);
+		item.progress = 0.0;
+		this.reachedScrobbleThreshold = false;
+		this.progress = 0.0;
 		await this.startScrobble();
 	};
 }
