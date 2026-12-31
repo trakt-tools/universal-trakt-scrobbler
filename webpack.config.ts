@@ -343,28 +343,29 @@ const runFinalSteps = async (env: Environment) => {
 	fs.copySync('./src/_locales', './build/output/_locales');
 
 	const browsers = ['chrome', 'firefox'];
+	const distPath = path.resolve(BASE_PATH, 'dist');
+	if (!fs.existsSync(distPath)) {
+		fs.mkdirSync(distPath);
+	}
+
 	for (const browser of browsers) {
 		fs.copySync('./build/output', `./build/${browser}`);
 		fs.writeFileSync(`./build/${browser}/manifest.json`, getManifest(browser, !env.production));
 
-		if (env.production) {
-			const distPath = path.resolve(BASE_PATH, 'dist');
-			if (!fs.existsSync(distPath)) {
-				fs.mkdirSync(distPath);
-			}
-
-			const archive = archiver('zip', { zlib: { level: 9 } });
-			// New naming pattern: universal-trakt-scrobbler-<browser>-<version>
-			const fileName = `universal-trakt-scrobbler-${browser}-${packageJson.version}.zip`;
-			await new Promise((resolve, reject) => {
-				archive
-					.pipe(fs.createWriteStream(path.resolve(distPath, fileName)))
-					.on('finish', () => resolve(null))
-					.on('error', (err) => reject(err));
-				archive.directory(path.resolve(BASE_PATH, `./build/${browser}`), false);
-				void archive.finalize();
-			});
-		}
+		const archive = archiver('zip', { zlib: { level: 9 } });
+		// Dev builds use a -dev suffix so they cannot be confused with release assets.
+		// Production: universal-trakt-scrobbler-<browser>-<version>.zip
+		// Development: universal-trakt-scrobbler-<browser>-<version>-dev.zip
+		const suffix = env.production ? '' : '-dev';
+		const fileName = `universal-trakt-scrobbler-${browser}-${packageJson.version}${suffix}.zip`;
+		await new Promise((resolve, reject) => {
+			archive
+				.pipe(fs.createWriteStream(path.resolve(distPath, fileName)))
+				.on('finish', () => resolve(null))
+				.on('error', (err) => reject(err));
+			archive.directory(path.resolve(BASE_PATH, `./build/${browser}`), false);
+			void archive.finalize();
+		});
 	}
 
 	fs.rmSync('./build/output', { recursive: true });

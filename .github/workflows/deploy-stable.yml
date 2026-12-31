@@ -54,11 +54,11 @@ jobs:
         if: ${{ !cancelled() && steps.deploy.outcome == 'success' && steps.auth.outcome == 'success' }}
         env:
           CHROME_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-        run: node .github/scripts/upload-chrome-webstore.js ./dist/chrome.zip
+        run: node .github/scripts/upload-chrome-webstore.js "./dist/universal-trakt-scrobbler-chrome-$(node -p "require('./package.json').version").zip"
       - name: Upload to Firefox store
         # Run even if the Chrome upload failed, so one store does not block the other.
         if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
         env:
           FIREFOX_CLIENT_ID: ${{ secrets.FIREFOX_CLIENT_ID }}
           FIREFOX_CLIENT_SECRET: ${{ secrets.FIREFOX_CLIENT_SECRET }}
-        run: node .github/scripts/upload-firefox-addon.js ./dist/firefox.zip
+        run: node .github/scripts/upload-firefox-addon.js "./dist/universal-trakt-scrobbler-firefox-$(node -p "require('./package.json').version").zip"
