@@ -21,9 +21,14 @@
 
 You can also install the extension manually by downloading the zip for your browser here: https://github.com/trakt-tools/universal-trakt-scrobbler/releases
 
+Official builds are published with the following names, where `<version>` is the version from `package.json` (currently `0.10.4`):
+
+- Stable releases: `universal-trakt-scrobbler-chrome-<version>.zip` and `universal-trakt-scrobbler-firefox-<version>.zip`
+- Beta releases (the `beta` prerelease tag): the same names, built from the latest `master` commit
+
 ### Loading the extension manually in Chrome
 
-1. Unzip `chrome.zip`
+1. Download and unzip `universal-trakt-scrobbler-chrome-<version>.zip` (or the dev zip from `dist/universal-trakt-scrobbler-chrome-<version>-dev.zip`)
 2. Go to chrome://extensions
 3. Enable "Developer mode"
 4. Click "Load unpacked"
@@ -33,7 +38,7 @@ You can also install the extension manually by downloading the zip for your brow
 
 1. Go to about:debugging#/runtime/this-firefox
 2. Click "Load temporary addon"
-3. Select `firefox.zip` or, if it's unzipped, select any file in the folder
+3. Select `universal-trakt-scrobbler-firefox-<version>.zip` (or `dist/universal-trakt-scrobbler-firefox-<version>-dev.zip`), or, if it's unzipped, select any file in the folder
 
 Extension will be enabled until you restart Firefox.
 
@@ -162,13 +167,13 @@ pnpm start
 
 - In your browser's extension page in development mode, load the extension from `build/{browser}`
 
-- To get the build version for development mode (does not watch files):
+- To get the build version for development mode (does not watch files). This writes unpacked builds to `build/chrome` and `build/firefox`, and zips to `dist/universal-trakt-scrobbler-chrome-<version>-dev.zip` and `dist/universal-trakt-scrobbler-firefox-<version>-dev.zip`:
 
 ```bash
 pnpm run build-dev
 ```
 
-- To get the build version for production mode (also generates `dist/chrome.zip` and `dist/firefox.zip`, ready for deployment):
+- To get the build version for production mode. This writes unpacked builds to `build/chrome` and `build/firefox`, and zips to `dist/universal-trakt-scrobbler-chrome-<version>.zip` and `dist/universal-trakt-scrobbler-firefox-<version>.zip` (the same names used for official stable and beta releases, ready for deployment):
 
 ```bash
 pnpm run build
